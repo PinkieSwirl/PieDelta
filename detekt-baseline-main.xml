@@ -6,7 +6,7 @@
     <ID>FunctionNaming:IndexEntry.kt:IndexEntry.Companion$fun Deleted</ID>
     <ID>FunctionNaming:IndexEntry.kt:IndexEntry.Companion$private fun Created</ID>
     <ID>FunctionNaming:IndexEntry.kt:IndexEntry.Companion$private fun Deleted</ID>
-    <ID>Indentation:DeltaPatcher.kt:GDiffPatcher$</ID>
+    <ID>Indentation:DeltaPatcher.kt:GDiffPatcher$ </ID>
     <ID>LibraryEntitiesShouldNotBePublic:IndexEntry.kt:HashAlgorithm</ID>
   </CurrentIssues>
 </SmellBaseline>
