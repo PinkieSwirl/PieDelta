@@ -139,11 +139,11 @@ internal class DeltaCreator @Suppress("LongParameterList") private constructor(
             return Pair(first, second)
         }
 
-        private fun Path.relativePaths(filter: (Path) -> Boolean): Map<String, Path> =
-            walk().filter(filter)
-                .map { it.normalize().relativeTo(this) }
-                .associateBy { it.invariantSeparatorsPathString }
-                .toSortedMap()
+        private fun Path.relativePaths(filter: (Path) -> Boolean): Map<String, Path> = walk()
+            .filter(filter)
+            .map { it.normalize().relativeTo(this) }
+            .associateBy { it.invariantSeparatorsPathString }
+            .toSortedMap()
     }
 }
 
