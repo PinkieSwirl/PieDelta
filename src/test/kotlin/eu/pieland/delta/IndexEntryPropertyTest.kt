@@ -1,8 +1,6 @@
 package eu.pieland.delta
 
-import eu.pieland.delta.HashAlgorithm.SHA_1
 import eu.pieland.delta.IndexEntry.*
-import eu.pieland.delta.IndexEntry.State.*
 import kotlinx.serialization.json.Json
 import net.jqwik.api.*
 import net.jqwik.api.Tuple.Tuple2
@@ -32,14 +30,11 @@ internal class IndexEntryPropertyTest {
     }
 
     @Provide
-    fun indexEntries(): Arbitrary<Tuple2<IndexEntry, IndexEntry>> {
-        return combine(
-            indexEntry(),
-            indexEntry(),
-            filter = { v1: IndexEntry, v2: IndexEntry -> v1 != v2 }) { v1: IndexEntry, v2: IndexEntry ->
-            Tuple.of(v1, v2)
-        }
-    }
+    fun indexEntries(): Arbitrary<Tuple2<IndexEntry, IndexEntry>> = combine(
+        indexEntry(),
+        indexEntry(),
+        filter = { v1: IndexEntry, v2: IndexEntry -> v1 != v2 },
+    ) { v1: IndexEntry, v2: IndexEntry -> Tuple.of(v1, v2) }
 
     @Provide
     fun anyNullableString(): Arbitrary<String?> = String.any().orNull(0.05)
@@ -63,7 +58,8 @@ internal class IndexEntryPropertyTest {
 
     @Property
     fun `IndexEntry and Any are not equal`(
-        @ForAll("indexEntry") entry1: IndexEntry, @ForAll("anyNullableString") entry2: Any?,
+        @ForAll("indexEntry") entry1: IndexEntry,
+        @ForAll("anyNullableString") entry2: Any?,
     ) {
         assertEntriesNotEquals(entry1, entry2)
     }
@@ -93,5 +89,4 @@ internal class IndexEntryPropertyTest {
             { assertEquals(entry2.toString(), entry1.toString()) },
         )
     }
-
 }

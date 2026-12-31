@@ -11,7 +11,6 @@ import java.nio.file.StandardCopyOption
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.*
-import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 import kotlin.io.path.*
 import kotlin.math.min
@@ -44,9 +43,9 @@ internal class DeltaPatcher(private val zipPatch: ZipInputStream, private val ta
 
     fun patch(): Path {
         unchanged.check()
+        deleted.delete()
         created.create()
         updated.update()
-        deleted.delete()
         return target
     }
 
@@ -116,7 +115,6 @@ internal class DeltaPatcher(private val zipPatch: ZipInputStream, private val ta
         }
     }
 
-    @OptIn(ExperimentalStdlibApi::class)
     private fun Path.computeSha1FromZipEntry(): String {
         val md = MessageDigest.getInstance("SHA-1")
         val output = DigestOutputStream(outputStream().buffered(), md)
@@ -133,22 +131,24 @@ internal class DeltaPatcher(private val zipPatch: ZipInputStream, private val ta
     }
 }
 
+private const val DEFAULT_BUFFER_SIZE = 1024
+
 /** GDIFF-Format as specified by https://www.w3.org/TR/NOTE-gdiff-19970901 */
 private class GDiffPatcher private constructor(
     private val source: SeekableByteChannel,
     private val patchedOut: DataOutputStream,
     private val deltaIn: DataInputStream,
-    val bufferSize: Int = 1024,
+    private val bufferSize: Int,
 ) {
     constructor(source: SeekableByteChannel, patchedOut: OutputStream, deltaIn: InputStream) : this(
         source,
         DataOutputStream(patchedOut),
         DataInputStream(deltaIn),
+        DEFAULT_BUFFER_SIZE,
     )
 
     private val buffer: ByteBuffer = ByteBuffer.allocate(bufferSize)
     private val backingArray: ByteArray = buffer.array()
-
 
     init {
         @Suppress("MagicNumber") // Literally magic numbers
@@ -157,7 +157,7 @@ private class GDiffPatcher private constructor(
                     deltaIn.readUnsignedByte() == 0xff &&
                     deltaIn.readUnsignedByte() == 0xd1 &&
                     deltaIn.readUnsignedByte() == 0xff &&
-                    deltaIn.readUnsignedByte() == 0x04
+                    deltaIn.readUnsignedByte() == 0x04,
         ) { "Unexpected magic bytes or version" }
     }
 
@@ -190,7 +190,7 @@ private class GDiffPatcher private constructor(
         var remainingLength = length
         while (remainingLength > 0) {
             val count = deltaIn.read(backingArray, 0, min(bufferSize, remainingLength))
-            if (count == -1) throw EOFException("Cannot read length (remaining/expected): $remainingLength/$length")
+            if (count == -1) throw EOFException("Corrupted read-cmd (remaining/expected): $remainingLength/$length")
             patchedOut.write(backingArray, 0, count)
             remainingLength -= count
         }
@@ -202,7 +202,7 @@ private class GDiffPatcher private constructor(
         while (remainingLength > 0) {
             buffer.rewind().limit(min(bufferSize, remainingLength))
             val count = source.read(buffer)
-            if (count == -1) throw EOFException("in copy $offset $remainingLength")
+            if (count == -1) throw EOFException("Corrupted copy-cmd (offset/length): $offset/$length")
             patchedOut.write(backingArray, 0, count)
             remainingLength -= count
         }

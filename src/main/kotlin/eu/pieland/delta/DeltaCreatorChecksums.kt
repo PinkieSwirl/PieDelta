@@ -1,6 +1,5 @@
 package eu.pieland.delta
 
-
 import java.nio.ByteBuffer
 import java.nio.channels.SeekableByteChannel
 
@@ -147,5 +146,4 @@ internal value class DeltaCreatorChecksum(internal val checksum: Int = 0) {
         val high = (((checksum shr SHIFT) - (oldSubstituted * chunkSize)) + low) and MASK_I
         return DeltaCreatorChecksum(high shl SHIFT or low)
     }
-
 }

@@ -1,7 +1,6 @@
 package eu.pieland.delta
 
 import eu.pieland.delta.IndexEntry.*
-import eu.pieland.delta.IndexEntry.State.*
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -27,7 +26,10 @@ internal sealed class IndexEntry(
 ) {
 
     enum class State {
-        UNCHANGED, CREATED, UPDATED, DELETED
+        UNCHANGED,
+        CREATED,
+        UPDATED,
+        DELETED,
     }
 
     class Created(path: String, hashAlgorithm: HashAlgorithm, newHash: String) :
@@ -71,8 +73,11 @@ internal sealed class IndexEntry(
         ): UnchangedOrUpdated {
             val oldHash = with(hashAlgorithm) { resolvedOldPath.computeHash() }
             val newHash = with(hashAlgorithm) { resolvedNewPath.computeHash() }
-            return if (oldHash == newHash) Unchanged(path.invariantSeparatorsPathString, hashAlgorithm, oldHash)
-            else Updated(path.invariantSeparatorsPathString, hashAlgorithm, oldHash, newHash)
+            return if (oldHash == newHash) {
+                Unchanged(path.invariantSeparatorsPathString, hashAlgorithm, oldHash)
+            } else {
+                Updated(path.invariantSeparatorsPathString, hashAlgorithm, oldHash, newHash)
+            }
         }
     }
 
@@ -97,13 +102,10 @@ internal sealed class IndexEntry(
         result = 31 * result + newHash.hashCode()
         return result
     }
-
-
 }
 
 enum class HashAlgorithm {
     SHA_1 {
-        @OptIn(ExperimentalStdlibApi::class)
         override fun Path.computeHash(): String {
             val digest = MessageDigest.getInstance("SHA-1")
             inputStream().buffered().useAll { input, offset, length -> digest.update(input, offset, length) }
@@ -111,7 +113,6 @@ enum class HashAlgorithm {
         }
     },
     CRC32 {
-        @OptIn(ExperimentalStdlibApi::class)
         override fun Path.computeHash(): String {
             val crc32 = CRC32()
             inputStream().buffered().useAll { input, offset, length -> crc32.update(input, offset, length) }

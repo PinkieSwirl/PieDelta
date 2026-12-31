@@ -8,7 +8,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.security.NoSuchAlgorithmException;
-import java.util.Map;
 
 import static eu.pieland.delta.DeltaTest.*;
 import static java.nio.file.Files.createDirectories;
@@ -29,7 +28,7 @@ public class JavaApiTest {
         unpackZip(JavaApiTest.class, sourcePathString, source);
         Path target = createDirectories(tmpdir.resolve("target"));
         unpackZip(JavaApiTest.class, targetPathString, target);
-        Map<Path, String> expected = toComparableMap(target);
+        var expected = toComparableMap(target);
         assertNotEquals(expected, toComparableMap(source));
 
         // act

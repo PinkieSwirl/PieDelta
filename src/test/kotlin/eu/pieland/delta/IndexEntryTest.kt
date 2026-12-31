@@ -23,14 +23,15 @@ private const val CRC32_PATH_A = "9f695a8b"
 private const val SHA_1_PATH_B = "9e111d09767a612d410cd01762b68d785726d6fa"
 private const val CRC32_PATH_B = "f8141cfb"
 
-private fun created(alg: HashAlgorithm, newHash: String): List<String> {
-    return if (alg == SHA_1) listOf(
+private fun created(alg: HashAlgorithm, newHash: String): List<String> = if (alg == SHA_1) {
+    listOf(
         """{"state":"CREATED","path":"test","newHash":"$newHash"}""",
         """{"state":"CREATED","path":"test","newSha1":"$newHash"}""",
         """{"state":"CREATED","path":"test","oldHash":"","newHash":"$newHash"}""",
         """{"state":"CREATED","path":"test","oldHash":"","newHash":"$newHash","hashAlgorithm":"SHA_1"}""",
     )
-    else listOf(
+} else {
+    listOf(
         """{"state":"CREATED","path":"test","hashAlgorithm":"$alg","newHash":"$newHash"}""",
         """{"state":"CREATED","hashAlgorithm":"$alg","path":"test","newSha1":"$newHash"}""",
         """{"hashAlgorithm":"$alg","state":"CREATED","path":"test","oldHash":"","newHash":"$newHash"}""",
@@ -43,14 +44,15 @@ private fun createdConstructors(hashAlgorithm: HashAlgorithm, newHash: String) =
     { IndexEntry.Created(fileName.invariantSeparatorsPathString, hashAlgorithm, newHash = newHash) },
 )
 
-private fun deleted(alg: HashAlgorithm, oldHash: String): List<String> {
-    return if (alg == SHA_1) listOf(
+private fun deleted(alg: HashAlgorithm, oldHash: String): List<String> = if (alg == SHA_1) {
+    listOf(
         """{"state":"DELETED","path":"test","oldHash":"$oldHash"}""",
         """{"state":"DELETED","path":"test","oldSha1":"$oldHash"}""",
         """{"state":"DELETED","path":"test","newHash":"","oldHash":"$oldHash"}""",
         """{"state":"DELETED","path":"test","newHash":"","oldHash":"$oldHash","hashAlgorithm":"SHA_1"}""",
     )
-    else listOf(
+} else {
+    listOf(
         """{"state":"DELETED","path":"test","hashAlgorithm":"$alg","oldHash":"$oldHash"}""",
         """{"state":"DELETED","path":"test","oldSha1":"$oldHash","hashAlgorithm":"$alg"}""",
         """{"state":"DELETED","path":"test","newHash":"","oldHash":"$oldHash","hashAlgorithm":"$alg"}""",
@@ -62,13 +64,14 @@ private fun deletedConstructors(hashAlgorithm: HashAlgorithm, newHash: String) =
     { IndexEntry.Deleted(fileName.invariantSeparatorsPathString, hashAlgorithm, oldHash = newHash) },
 )
 
-private fun updated(alg: HashAlgorithm, oldHash: String, newHash: String): List<String> {
-    return if (alg == SHA_1) listOf(
+private fun updated(alg: HashAlgorithm, oldHash: String, newHash: String): List<String> = if (alg == SHA_1) {
+    listOf(
         """{"state":"UPDATED","path":"test","oldHash":"$oldHash","newHash":"$newHash"}""",
         """{"state":"UPDATED","path":"test","oldSha1":"$oldHash","newSha1":"$newHash"}""",
         """{"state":"UPDATED","path":"test","oldHash":"$oldHash","newHash":"$newHash","hashAlgorithm":"SHA_1"}""",
     )
-    else listOf(
+} else {
+    listOf(
         """{"state":"UPDATED","path":"test","hashAlgorithm":"$alg","oldHash":"$oldHash","newHash":"$newHash"}""",
         """{"state":"UPDATED","hashAlgorithm":"$alg","path":"test","oldSha1":"$oldHash","newSha1":"$newHash"}""",
         """{"state":"UPDATED","path":"test","oldHash":"$oldHash","newHash":"$newHash","hashAlgorithm":"$alg"}""",
@@ -80,13 +83,14 @@ private fun updatedConstructors(hashAlgorithm: HashAlgorithm, oldHash: String, n
     { IndexEntry.UnchangedOrUpdated(fileName, pathA, pathB, hashAlgorithm) },
 )
 
-private fun unchanged(alg: HashAlgorithm, hash: String): List<String> {
-    return if (alg == SHA_1) listOf(
+private fun unchanged(alg: HashAlgorithm, hash: String): List<String> = if (alg == SHA_1) {
+    listOf(
         """{"state":"UNCHANGED","path":"test","oldHash":"$hash","newHash":"$hash"}""",
         """{"state":"UNCHANGED","path":"test","oldSha1":"$hash","newSha1":"$hash"}""",
         """{"state":"UNCHANGED","path":"test","oldHash":"$hash","newHash":"$hash","hashAlgorithm":"SHA_1"}""",
     )
-    else listOf(
+} else {
+    listOf(
         """{"state":"UNCHANGED","path":"test","hashAlgorithm":"$alg","oldHash":"$hash","newHash":"$hash"}""",
         """{"state":"UNCHANGED","hashAlgorithm":"$alg","path":"test","oldSha1":"$hash","newSha1":"$hash"}""",
         """{"state":"UNCHANGED","path":"test","oldHash":"$hash","newHash":"$hash","hashAlgorithm":"$alg"}""",
@@ -98,9 +102,8 @@ private fun unchangedConstructors(hashAlgorithm: HashAlgorithm, hash: String) = 
     { IndexEntry.UnchangedOrUpdated(fileName, pathA, pathA, hashAlgorithm) },
 )
 
-private inline fun <reified T> List<T>.combine(args: (T, T) -> Arguments): List<Arguments> {
-    return flatMap { a -> map { b -> args(a, b) } }
-}
+private inline fun <reified T> List<T>.combine(args: (T, T) -> Arguments): List<Arguments> =
+    flatMap { a -> map { b -> args(a, b) } }
 
 private val PATH_A_HASH_PAIRS = listOf(Pair(SHA_1, SHA_1_PATH_A), Pair(CRC32, CRC32_PATH_A))
 private val PATH_B_HASHES = mapOf(Pair(SHA_1, SHA_1_PATH_B), Pair(CRC32, CRC32_PATH_B))
@@ -108,11 +111,9 @@ private val PATH_B_HASHES = mapOf(Pair(SHA_1, SHA_1_PATH_B), Pair(CRC32, CRC32_P
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 internal class IndexEntryTest {
 
-     fun equalIndexEntries(): List<Arguments> {
-        return PATH_A_HASH_PAIRS.flatMap { pair ->
-            val alg = pair.first
-            val hashA = pair.second
-            val hashB = PATH_B_HASHES[alg]!!
+    fun equalIndexEntries(): List<Arguments> {
+        return PATH_A_HASH_PAIRS.flatMap { (val alg = first, val hashA = second) ->
+            val hashB = PATH_B_HASHES.getValue(alg)
             val created = created(alg, hashA).args("CREATED", createdConstructors(alg, hashA), newHash = hashA)
             val deleted = deleted(alg, hashA).args("DELETED", deletedConstructors(alg, hashA), oldHash = hashA)
             val unchanged = unchanged(alg, hashA).args("UNCHANGED", unchangedConstructors(alg, hashA), hashA, hashA)
@@ -171,5 +172,4 @@ internal class IndexEntryTest {
             { assertEquals(entry2, Json.decodeFromString(Json.encodeToString(deserializedEntry))) },
         )
     }
-
 }
