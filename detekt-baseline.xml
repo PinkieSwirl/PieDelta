@@ -1,0 +1,13 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+    <ManuallySuppressedIssues/>
+    <CurrentIssues>
+        <ID>FunctionNaming:IndexEntry.kt:IndexEntry.Companion$fun Created</ID>
+        <ID>FunctionNaming:IndexEntry.kt:IndexEntry.Companion$fun Deleted</ID>
+        <ID>FunctionNaming:IndexEntry.kt:IndexEntry.Companion$private fun Created</ID>
+        <ID>FunctionNaming:IndexEntry.kt:IndexEntry.Companion$private fun Deleted</ID>
+        <ID>Indentation:DeltaHappyFlowOutputTest.kt:DeltaHappyFlowOutputTest$</ID>
+        <ID>Indentation:DeltaPatcherErrorFlowTest.kt:DeltaPatcherErrorFlowTest$</ID>
+        <ID>LibraryEntitiesShouldNotBePublic:IndexEntry.kt:HashAlgorithm</ID>
+    </CurrentIssues>
+</SmellBaseline>
