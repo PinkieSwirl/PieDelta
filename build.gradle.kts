@@ -42,7 +42,7 @@ dependencies {
 }
 
 detekt {
-    debug = true
+    debug = false
 }
 
 tasks.test {
@@ -93,7 +93,7 @@ kotlin {
         )
         progressiveMode = true
         javaParameters = false
-        //allWarningsAsErrors = true
+        allWarningsAsErrors = true
         extraWarnings = true
     }
     @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)

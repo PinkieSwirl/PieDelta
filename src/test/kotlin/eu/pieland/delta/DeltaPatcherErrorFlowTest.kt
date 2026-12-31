@@ -58,10 +58,10 @@ internal class DeltaPatcherErrorFlowTest {
     @ParameterizedTest
     @CsvSource(
         textBlock = """
-            diff-corrupted-gdiff.zip    , Unexpected magic bytes or version
-            diff-wrong-index-updated.zip, 'Index and zip-stream un-synchronized, index: wrong, zip-stream: updated.gdiff'
-            diff-wrong-index-created.zip, 'Index and zip-stream un-synchronized, index: wrong, zip-stream: added'
-            """.trimIndent(),
+        diff-corrupted-gdiff.zip    , Unexpected magic bytes or version
+        diff-wrong-index-updated.zip, 'Index and zip-stream un-synchronized, index: wrong, zip-stream: updated.gdiff'
+        diff-wrong-index-created.zip, 'Index and zip-stream un-synchronized, index: wrong, zip-stream: added'
+        """.trimIndent(),
         ignoreLeadingAndTrailingWhitespace = true,
     )
     fun `unexpected magic bytes or version`(path: String, expectedMessage: String) {

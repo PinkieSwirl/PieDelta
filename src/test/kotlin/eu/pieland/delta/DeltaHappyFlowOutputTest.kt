@@ -68,12 +68,12 @@ internal class DeltaHappyFlowOutputTest {
     @ParameterizedTest
     @CsvSource(
         textBlock = """
-            123  , NoN , PIP  , 3
-            1234 ,abaE , dX4V , 4
-            1234 ,abba , baab , 4
-            12345,aaaaK, NdJve, 5
-            12345,aaaaK, 7tTtM, 5
-            """.trimIndent(),
+        123  , NoN , PIP  , 3
+        1234 ,abaE , dX4V , 4
+        1234 ,abba , baab , 4
+        12345,aaaaK, NdJve, 5
+        12345,aaaaK, 7tTtM, 5
+        """.trimIndent(),
         ignoreLeadingAndTrailingWhitespace = true,
     )
     fun `test DeltaCreator#addData with collisions`(
