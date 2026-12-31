@@ -3,9 +3,9 @@ package eu.pieland.delta
 import net.jqwik.api.*
 import net.jqwik.api.arbitraries.FloatArbitrary
 import net.jqwik.kotlin.api.any
-import org.junit.jupiter.api.assertThrows
+import org.junit.jupiter.api.assertDoesNotThrow
 import kotlin.test.assertEquals
-
+import kotlin.test.assertFailsWith
 
 internal class DeltaCreatorHashesPropertyTest {
 
@@ -29,12 +29,12 @@ internal class DeltaCreatorHashesPropertyTest {
     @Property
     @Tag("slow")
     fun `valid initialization`(@ForAll("allPowerOfTwo") initialSize: Int, @ForAll("loadFactor") loadFactor: Float) {
-        DeltaCreatorHashes(initialSize = initialSize, loadFactor = loadFactor)
+        assertDoesNotThrow { DeltaCreatorHashes(initialSize = initialSize, loadFactor = loadFactor) }
     }
 
     @Property
     fun `valid small initialization`(@ForAll("powerOfTwo") initialSize: Int, @ForAll("loadFactor") loadFactor: Float) {
-        DeltaCreatorHashes(initialSize = initialSize, loadFactor = loadFactor)
+        assertDoesNotThrow { DeltaCreatorHashes(initialSize = initialSize, loadFactor = loadFactor) }
     }
 
     @Property
@@ -42,7 +42,7 @@ internal class DeltaCreatorHashesPropertyTest {
         @ForAll("notPowerOfTwo") initialSize: Int,
         @ForAll("loadFactor") loadFactor: Float,
     ) {
-        val e = assertThrows<IllegalArgumentException> {
+        val e = assertFailsWith<IllegalArgumentException> {
             DeltaCreatorHashes(initialSize = initialSize, loadFactor = loadFactor)
         }
         assertEquals("'initialCapacity' must be a power of 2 > 0 and <= 536870912: $initialSize", e.message)
@@ -53,7 +53,7 @@ internal class DeltaCreatorHashesPropertyTest {
         @ForAll("powerOfTwo") initialSize: Int,
         @ForAll("invalidLoadFactor") loadFactor: Float,
     ) {
-        val e = assertThrows<IllegalArgumentException> {
+        val e = assertFailsWith<IllegalArgumentException> {
             DeltaCreatorHashes(initialSize = initialSize, loadFactor = loadFactor)
         }
         assertEquals("'loadFactor' must be > 0 and < 1: $loadFactor", e.message)

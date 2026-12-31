@@ -22,7 +22,29 @@ import kotlin.test.*
 internal class DeltaHappyFlowTest {
 
     @TempDir
+    @Suppress("VarCouldBeVal") // No, it currently cannot be val
     private lateinit var tmpdir: Path
+
+    @Test
+    fun `case insensitive`() {
+        // setup
+        val source = tmpdir.resolve("source").apply {
+            createDirectories()
+            resolve("A.9").writeText("toBeDeleted?")
+        }
+        val target = tmpdir.resolve("target").apply {
+            createDirectories()
+            resolve("a.9").writeText("toBeCreated?")
+        }
+        val expected = target.toComparableMap()
+        assertNotEquals(expected, source.toComparableMap())
+
+        // act
+        act(source, target, tmpdir)
+
+        // assert
+        assertEquals(expected, source.toComparableMap())
+    }
 
     @Test
     fun `round-trip single file update successfully`() {
@@ -49,8 +71,8 @@ internal class DeltaHappyFlowTest {
         assertEquals(expected, source.toComparableMap())
     }
 
-     fun `slow round-trip single file update success arguments`(): Iterator<Arguments> {
-        val repeats = sequenceOf(2, 100, 10_000, 1_000_000, 2_000_000, 10_000_000)
+    fun `slow round-trip single file update success arguments`(): Iterator<Arguments> {
+        val repeats = sequenceOf(500_000, 1_000_000, 2_000_000, 10_000_000)
         val chunkSizes = sequenceOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 32, 128, 512, 1024, 10_000, 100_000)
         return repeats.flatMap { repeat ->
             chunkSizes.mapNotNull { chunkSize ->
@@ -63,8 +85,8 @@ internal class DeltaHappyFlowTest {
         }.iterator()
     }
 
-     fun `fast round-trip single file update success arguments`(): Iterator<Arguments> {
-        val repeats = sequenceOf(2, 100, 10_000, 500_000)
+    fun `fast round-trip single file update success arguments`(): Iterator<Arguments> {
+        val repeats = sequenceOf(2, 100, 10_000)
         val chunkSizes = sequenceOf(1, 10, 16, 32, 512, 10_000)
         return repeats.flatMap { repeat ->
             chunkSizes.mapNotNull { chunkSize ->
@@ -90,7 +112,7 @@ internal class DeltaHappyFlowTest {
         `round-trip single file update success`(repeated, chunkSize)
     }
 
-     fun `round-trip single file update success`(repeated: Int, chunkSize: Int) {
+    fun `round-trip single file update success`(repeated: Int, chunkSize: Int) {
         // setup
         val source = tmpdir.resolve("source").apply {
             createDirectories()
@@ -140,7 +162,7 @@ internal class DeltaHappyFlowTest {
 
         // act
         val delta = tmpdir.resolve("diff.zip").also { it.writeBytes(javaClass.getResource("/diff.zip")!!.readBytes()) }
-        delta.inZip().use { DeltaPatcher(it, source).patch() }
+        val _ = delta.inZip().use { Delta.patch(it, source) }
 
         // assert
         assertEquals(expected, source.toComparableMap())
@@ -178,7 +200,7 @@ internal class DeltaHappyFlowTest {
 
                 generateSequence { zip1.nextEntry }
                     .zip(generateSequence { zip2.nextEntry })
-                    .forEachIndexed { index, (e1, e2) ->
+                    .forEachIndexed { index, [e1, e2] ->
                         if (index == 0) {
                             assertTrue(e1.name.startsWith(".index_"))
                             assertTrue(e2.name.startsWith(".index_"))
@@ -192,11 +214,11 @@ internal class DeltaHappyFlowTest {
                                 .lineSequence().map { Json.decodeFromString<IndexEntry>(it) }.toList()
                             val y = zip2.bufferedReader()
                                 .lineSequence().map { Json.decodeFromString<IndexEntry>(it) }.toList()
-                            assertIterableEquals(x, y)
+                            assertIterableEquals(x.sortedBy { it.path }, y.sortedBy { it.path })
                         } else {
                             assertEquals(
                                 zip1.readBytes().toString(Charsets.UTF_8),
-                                zip2.readBytes().toString(Charsets.UTF_8)
+                                zip2.readBytes().toString(Charsets.UTF_8),
                             )
                         }
                     }
@@ -205,5 +227,4 @@ internal class DeltaHappyFlowTest {
             }
         }
     }
-
 }

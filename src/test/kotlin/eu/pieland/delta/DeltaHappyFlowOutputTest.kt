@@ -2,6 +2,7 @@ package eu.pieland.delta
 
 import com.google.common.jimfs.Configuration
 import com.google.common.jimfs.Jimfs
+import org.junit.jupiter.api.Tag
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvFileSource
 import org.junit.jupiter.params.provider.CsvSource
@@ -9,8 +10,11 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
 // No 'A' and 'Z'
-val pool: List<Char> = ('a'..'z') + ('B'..'Y') + ('0'..'9')
-
+internal val pool: List<Char> = buildList {
+    addAll('a'..'z')
+    addAll('B'..'Y')
+    addAll('0'..'9')
+}
 
 internal class DeltaHappyFlowOutputTest {
 
@@ -25,6 +29,21 @@ internal class DeltaHappyFlowOutputTest {
         ignoreLeadingAndTrailingWhitespace = true,
     )
     fun `test DeltaCreator#addCopy`(length: Int, offset: Long, chunkSize: Int, uniqueTargetData: Int) {
+        addCopy(length, offset, chunkSize, uniqueTargetData)
+    }
+
+    @ParameterizedTest
+    @CsvFileSource(
+        resources = ["/DeltaCreator/addCopy-slow.csv"],
+        useHeadersInDisplayName = true,
+        ignoreLeadingAndTrailingWhitespace = true,
+    )
+    @Tag("slow")
+    fun `test DeltaCreator#addCopy slow`(length: Int, offset: Long, chunkSize: Int, uniqueTargetData: Int) {
+        addCopy(length, offset, chunkSize, uniqueTargetData)
+    }
+
+    private fun addCopy(length: Int, offset: Long, chunkSize: Int, uniqueTargetData: Int) {
         // setup
         source.resolve(".txt").newBufferedWriter().use { writer ->
             repeat((offset / Int.MAX_VALUE).toInt()) { repeat(Int.MAX_VALUE) { writer.append(pool.random()) } }
@@ -49,11 +68,13 @@ internal class DeltaHappyFlowOutputTest {
     @ParameterizedTest
     @CsvSource(
         textBlock = """
-123  , NoN , PIP  , 3
-1234 ,abaE , dX4V , 4
-1234 ,abba , baab , 4
-12345,aaaaK, NdJve, 5
-12345,aaaaK, 7tTtM, 5"""
+            123  , NoN , PIP  , 3
+            1234 ,abaE , dX4V , 4
+            1234 ,abba , baab , 4
+            12345,aaaaK, NdJve, 5
+            12345,aaaaK, 7tTtM, 5
+            """.trimIndent(),
+        ignoreLeadingAndTrailingWhitespace = true,
     )
     fun `test DeltaCreator#addData with collisions`(
         repeated: String,

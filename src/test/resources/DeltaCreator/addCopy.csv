@@ -20,4 +20,3 @@ LENGTH,OFFSET,CHUNK,UNIQUE_DATA,TEXT
 255,65536,1,1,offset gt DATA_SHORT_MAX && offset loe Int.MAX_VALUE && length lt DATA_BYTE_MAX && data lt DATA_MAX
 256,65536,1,1,offset gt DATA_SHORT_MAX && offset loe Int.MAX_VALUE && length goe DATA_BYTE_MAX && length loe DATA_SHORT_MAX && data lt DATA_MAX
 65536,65536,1,1,offset gt DATA_SHORT_MAX && offset loe Int.MAX_VALUE && length gt DATA_SHORT_MAX && data lt DATA_MAX
-256,2147483648,16,1,offset gt Int.MAX_VALUE && data lt DATA_MAX

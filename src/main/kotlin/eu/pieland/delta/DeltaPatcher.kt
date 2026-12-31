@@ -11,7 +11,6 @@ import java.nio.file.StandardCopyOption
 import java.security.DigestOutputStream
 import java.security.MessageDigest
 import java.util.*
-import java.util.zip.CRC32
 import java.util.zip.ZipInputStream
 import kotlin.io.path.*
 import kotlin.math.min
@@ -44,9 +43,9 @@ internal class DeltaPatcher(private val zipPatch: ZipInputStream, private val ta
 
     fun patch(): Path {
         unchanged.check()
+        deleted.delete()
         created.create()
         updated.update()
-        deleted.delete()
         return target
     }
 
@@ -116,7 +115,6 @@ internal class DeltaPatcher(private val zipPatch: ZipInputStream, private val ta
         }
     }
 
-    @OptIn(ExperimentalStdlibApi::class)
     private fun Path.computeSha1FromZipEntry(): String {
         val md = MessageDigest.getInstance("SHA-1")
         val output = DigestOutputStream(outputStream().buffered(), md)
@@ -149,7 +147,6 @@ private class GDiffPatcher private constructor(
     private val buffer: ByteBuffer = ByteBuffer.allocate(bufferSize)
     private val backingArray: ByteArray = buffer.array()
 
-
     init {
         @Suppress("MagicNumber") // Literally magic numbers
         require(
@@ -157,7 +154,7 @@ private class GDiffPatcher private constructor(
                     deltaIn.readUnsignedByte() == 0xff &&
                     deltaIn.readUnsignedByte() == 0xd1 &&
                     deltaIn.readUnsignedByte() == 0xff &&
-                    deltaIn.readUnsignedByte() == 0x04
+                    deltaIn.readUnsignedByte() == 0x04,
         ) { "Unexpected magic bytes or version" }
     }
 

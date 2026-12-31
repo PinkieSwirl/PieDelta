@@ -1,56 +1,60 @@
 package eu.pieland.delta
 
 import net.jqwik.api.*
-import net.jqwik.api.lifecycle.AddLifecycleHook
-import net.jqwik.api.lifecycle.PropagationMode
 import net.jqwik.kotlin.api.any
 import net.jqwik.kotlin.api.combine
 import net.jqwik.kotlin.api.ofLength
 import net.jqwik.kotlin.api.ofSize
 import java.io.File
 import java.nio.file.Path
-import kotlin.io.path.Path
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.test.assertEquals
+import kotlin.uuid.Uuid
 
 internal const val SAME = "same"
 
-@AddLifecycleHook(value = TemporaryFileHook::class, propagateTo = PropagationMode.ALL_DESCENDANTS)
 internal object DeltaHappyFlowPropertyTest {
 
     @Provide
     fun filenameMap(): Arbitrary<Map<Path, ByteArray>> {
+        val fileSystems = Arbitraries.of(FS.entries).map { it.createFileSystem() }
         val filenames =
             String.any().alpha().numeric().ofLength(1..2).list().ofSize(0..2).map { it.joinToString(File.separator) }
         val extensions = String.any().alpha().numeric().ofLength(1)
-        val completeFilenames =
-            combine(filenames, extensions) { filename, extension -> "$filename.$extension" }.map { Path(it) }
-        val fileContents =
-            combine(
-                Int.any(0..100),
-                Int.any(0..500),
-                String.any().ofLength(1..100000).withoutEdgeCases(),
-                Arbitraries.just(SAME)
-            ) { randomCount, sameCount, random, same ->
-                random.repeat(randomCount) + same.repeat(sameCount)
-            }.map { it.toByteArray() }
+        val completeFilenames = combine(
+            fileSystems,
+            filenames,
+            extensions,
+        ) { fs, filename, extension -> fs.getPath("$filename.$extension") }
+        val fileContents = combine(
+            Int.any(0..100),
+            Int.any(0..500),
+            String.any().ofLength(1..100000).withoutEdgeCases(),
+            Arbitraries.just(SAME),
+        ) { randomCount, sameCount, random, same ->
+            random.repeat(randomCount) + same.repeat(sameCount)
+        }.map { it.toByteArray() }
 
-        return Arbitraries.maps(completeFilenames, fileContents).uniqueKeys { it.invariantSeparatorsPathString }
+        return Arbitraries.maps(completeFilenames, fileContents)
+            .uniqueKeys { it.invariantSeparatorsPathString }
             .ofSize(0..5).withSizeDistribution(RandomDistribution.biased())
     }
 
     @Provide
-    fun chunkSizes(): Arbitrary<Int> {
-        return Int.any().between(1, Int.MAX_VALUE / 8)
+    fun chunkSizes(): Arbitrary<Int> = Int.any().between(1, Int.MAX_VALUE / 8)
+
+    private fun tempDirFor(paths: Collection<Path>): Path {
+        val fileSystem = paths.firstOrNull()?.fileSystem ?: FS.UNIX.createFileSystem()
+        return fileSystem.getPath(Uuid.random().toString())
     }
 
     @Property(tries = 100)
     fun test(
-        tempDir: Path,
         @ForAll("chunkSizes") chunkSize: Int,
         @ForAll("filenameMap") sourceMap: Map<Path, ByteArray>,
         @ForAll("filenameMap") targetMap: Map<Path, ByteArray>,
     ) {
+        val tempDir = tempDirFor(sourceMap.keys + targetMap.keys)
         // setup
         val source = sourceMap.createOnFileSystem(tempDir, "source")
         val target = targetMap.createOnFileSystem(tempDir, "target")
@@ -65,10 +69,10 @@ internal object DeltaHappyFlowPropertyTest {
 
     @Property(tries = 100)
     fun `test with source == target`(
-        tmpDir: Path,
         @ForAll("chunkSizes") chunkSize: Int,
         @ForAll("filenameMap") sourceMap: Map<Path, ByteArray>,
     ) {
+        val tmpDir = tempDirFor(sourceMap.keys)
         // setup
         val source = sourceMap.createOnFileSystem(tmpDir, "source")
         val target = sourceMap.createOnFileSystem(tmpDir, "target")
@@ -82,5 +86,3 @@ internal object DeltaHappyFlowPropertyTest {
         assertEquals(expected, source.toComparableMap())
     }
 }
-
-

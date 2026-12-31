@@ -6,7 +6,6 @@ import java.security.NoSuchAlgorithmException
 import java.util.zip.ZipInputStream
 import kotlin.io.path.isRegularFile
 
-
 private const val DEFAULT_CHUNK_SIZE = 16
 private const val DEFAULT_BLOCK_SIZE_MULTIPLIER = 4
 
@@ -26,6 +25,7 @@ object Delta {
     @JvmStatic
     @JvmOverloads
     @Throws(IOException::class, NoSuchAlgorithmException::class)
+    @Suppress("LongParameterList")
     fun create(
         source: Path,
         target: Path,
@@ -33,9 +33,7 @@ object Delta {
         chunkSize: Int = DEFAULT_CHUNK_SIZE,
         blockSize: Int = chunkSize * DEFAULT_BLOCK_SIZE_MULTIPLIER,
         pathFilter: (Path) -> Boolean = { it.isRegularFile() },
-    ): Path {
-        return DeltaCreator(source, target, patch, chunkSize, blockSize, pathFilter).create()
-    }
+    ): Path = DeltaCreator(source, target, patch, chunkSize, blockSize, pathFilter).create()
 
     /**
      * Applies a delta patch from a ZIP stream to the target directory.
@@ -46,7 +44,5 @@ object Delta {
      */
     @JvmStatic
     @Throws(IOException::class, NoSuchAlgorithmException::class)
-    fun patch(zipPatch: ZipInputStream, target: Path): Path {
-        return DeltaPatcher(zipPatch, target).patch()
-    }
+    fun patch(zipPatch: ZipInputStream, target: Path): Path = DeltaPatcher(zipPatch, target).patch()
 }

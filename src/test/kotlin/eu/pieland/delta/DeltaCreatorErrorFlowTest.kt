@@ -17,21 +17,19 @@ internal class DeltaCreatorErrorFlowTest {
     private val existingDir = Path("src")
     private val nonExistingPath = Path("~")
 
-    fun invalidConfigurations(): List<Arguments> {
-        return listOf(
-            arguments({ deltaCreator(source = existingFile) }, "'source' must be an existing directory"),
-            arguments({ deltaCreator(source = nonExistingPath) }, "'source' must be an existing directory"),
-            arguments({ deltaCreator(target = existingFile) }, "'target' must be an existing directory"),
-            arguments({ deltaCreator(target = nonExistingPath) }, "'target' must be an existing directory"),
-            arguments({ deltaCreator(patch = existingDir) }, "'patch' must not exist; parent directories may exist"),
-            arguments({ deltaCreator(patch = existingFile) }, "'patch' must not exist; parent directories may exist"),
-            arguments({ deltaCreator(chunkSize = -1) }, "'chunkSize' must be greater than 0"),
-            arguments(
-                { deltaCreator(blockSize = 7) },
-                "'blockSize' must be greater than 'chunkSize', optimally a multiple of it"
-            ),
-        )
-    }
+    fun invalidConfigurations(): List<Arguments> = listOf(
+        arguments({ deltaCreator(source = existingFile) }, "'source' must be an existing directory"),
+        arguments({ deltaCreator(source = nonExistingPath) }, "'source' must be an existing directory"),
+        arguments({ deltaCreator(target = existingFile) }, "'target' must be an existing directory"),
+        arguments({ deltaCreator(target = nonExistingPath) }, "'target' must be an existing directory"),
+        arguments({ deltaCreator(patch = existingDir) }, "'patch' must not exist; parent directories may exist"),
+        arguments({ deltaCreator(patch = existingFile) }, "'patch' must not exist; parent directories may exist"),
+        arguments({ deltaCreator(chunkSize = -1) }, "'chunkSize' must be greater than 0"),
+        arguments(
+            { deltaCreator(blockSize = 7) },
+            "'blockSize' must be greater than 'chunkSize', optimally a multiple of it",
+        ),
+    )
 
     private fun deltaCreator(
         source: Path = existingDir,
@@ -40,7 +38,6 @@ internal class DeltaCreatorErrorFlowTest {
         chunkSize: Int = 8,
         blockSize: Int = 2 * chunkSize,
     ) = Delta.create(source, target, patch, chunkSize, blockSize)
-
 
     @ParameterizedTest
     @MethodSource("invalidConfigurations")

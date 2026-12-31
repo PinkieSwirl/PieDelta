@@ -21,25 +21,25 @@ import kotlin.test.assertFailsWith
 internal class DeltaPatcherErrorFlowTest {
 
     @TempDir
+    @Suppress("VarCouldBeVal") // No, it currently cannot be val
     private lateinit var tmpdir: Path
     private val existingFile = Path(".gitignore")
     private val existingDir = Path("src")
     private val nonExistingPath = Path("~")
 
-    private fun invalidConfigurations(): List<Arguments> {
-        return listOf(
-            arguments(
-                { deltaPatcher(zipPatch = ZipInputStream(ByteArrayInputStream(byteArrayOf(1)))) },
-                "'zipPatch' must be a valid zip"
-            ),
-            arguments(
-                { deltaPatcher(zipPatch = ZipInputStream(inputStream("/diff-corrupted-index.zip"))) },
-                "Unexpected index file name: '.xindex_da4b659c-7840-4137-853b-9cd9960e984d', must start with '.index'"
-            ),
-            arguments({ deltaPatcher(target = existingFile) }, "'target' must be an existing directory"),
-            arguments({ deltaPatcher(target = nonExistingPath) }, "'target' must be an existing directory"),
-        )
-    }
+    @Suppress("UnusedPrivateFunction") // False positive, is used by JUnit's @MethodSource
+    private fun invalidConfigurations(): List<Arguments> = listOf(
+        arguments(
+            { deltaPatcher(zipPatch = ZipInputStream(ByteArrayInputStream(byteArrayOf(1)))) },
+            "'zipPatch' must be a valid zip",
+        ),
+        arguments(
+            { deltaPatcher(zipPatch = ZipInputStream(inputStream("/diff-corrupted-index.zip"))) },
+            "Unexpected index file name: '.xindex_da4b659c-7840-4137-853b-9cd9960e984d', must start with '.index'",
+        ),
+        arguments({ deltaPatcher(target = existingFile) }, "'target' must be an existing directory"),
+        arguments({ deltaPatcher(target = nonExistingPath) }, "'target' must be an existing directory"),
+    )
 
     private fun inputStream(path: String) = javaClass.getResourceAsStream(path)!!
 
@@ -47,7 +47,6 @@ internal class DeltaPatcherErrorFlowTest {
         zipPatch: ZipInputStream = ZipInputStream(inputStream("/diff.zip")),
         target: Path = existingDir,
     ) = DeltaPatcher(zipPatch, target)
-
 
     @ParameterizedTest
     @MethodSource("invalidConfigurations")
@@ -59,10 +58,11 @@ internal class DeltaPatcherErrorFlowTest {
     @ParameterizedTest
     @CsvSource(
         textBlock = """
-diff-corrupted-gdiff.zip    , Unexpected magic bytes or version
-diff-wrong-index-updated.zip, 'Index and zip-stream un-synchronized, index: wrong, zip-stream: updated.gdiff'
-diff-wrong-index-created.zip, 'Index and zip-stream un-synchronized, index: wrong, zip-stream: added'
-"""
+            diff-corrupted-gdiff.zip    , Unexpected magic bytes or version
+            diff-wrong-index-updated.zip, 'Index and zip-stream un-synchronized, index: wrong, zip-stream: updated.gdiff'
+            diff-wrong-index-created.zip, 'Index and zip-stream un-synchronized, index: wrong, zip-stream: added'
+            """.trimIndent(),
+        ignoreLeadingAndTrailingWhitespace = true,
     )
     fun `unexpected magic bytes or version`(path: String, expectedMessage: String) {
         val target = targetPath()
@@ -71,6 +71,7 @@ diff-wrong-index-created.zip, 'Index and zip-stream un-synchronized, index: wron
         assertEquals(expectedMessage, exception.message)
     }
 
+    @Suppress("UnusedPrivateFunction") // False positive, is used by JUnit's @MethodSource
     private fun invalidFiles() = listOf(
         arguments({ targetPath(deletedName = null) }, "DELETED file doesn't exist: deleted"),
         arguments({ targetPath(deletedName = "wrong") }, "DELETED file doesn't exist: deleted"),
@@ -94,13 +95,11 @@ diff-wrong-index-created.zip, 'Index and zip-stream un-synchronized, index: wron
         unchangedContent: String? = "foo",
         updatedName: String? = "updated",
         updatedContent: String? = "baz",
-    ): Path {
-        return tmpdir.resolve("target").apply {
-            createDirectories()
-            createFile(deletedName, deletedContent)
-            createFile(unchangedName, unchangedContent)
-            createFile(updatedName, updatedContent)
-        }
+    ): Path = tmpdir.resolve("target").apply {
+        createDirectories()
+        createFile(deletedName, deletedContent)
+        createFile(unchangedName, unchangedContent)
+        createFile(updatedName, updatedContent)
     }
 
     private fun Path.createFile(name: String?, content: String?) {

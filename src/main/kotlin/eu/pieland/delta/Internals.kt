@@ -5,7 +5,6 @@ import java.nio.channels.SeekableByteChannel
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 
-
 internal const val EOF: UByte = 0u
 internal const val DATA_MAX = 246
 internal const val DATA_BYTE_MAX = 255

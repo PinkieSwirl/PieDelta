@@ -19,7 +19,6 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.io.path.*
 
-
 internal class DeltaCreator @Suppress("LongParameterList") private constructor(
     private val source: Path,
     private val target: Path,
@@ -38,9 +37,9 @@ internal class DeltaCreator @Suppress("LongParameterList") private constructor(
     private fun ZipOutputStream.writeIndex(): ZipOutputStream {
         putNextEntry(ZipEntry(".index_" + UUID.randomUUID().toString()))
         unchanged.forEach { writeIndexLine(it) }
+        deleted.forEach { writeIndexLine(it) }
         created.forEach { writeIndexLine(it) }
         updated.forEach { writeIndexLine(it) }
-        deleted.forEach { writeIndexLine(it) }
         closeEntry()
         return this
     }
@@ -101,16 +100,24 @@ internal class DeltaCreator @Suppress("LongParameterList") private constructor(
                 "'blockSize' must be greater than 'chunkSize', optimally a multiple of it"
             }
 
-            val sourceSet = source.relativePaths(pathFilter)
-            val targetSet = target.relativePaths(pathFilter)
+            val sourcePaths = source.relativePaths(pathFilter)
+            val targetPaths = target.relativePaths(pathFilter)
 
-            val intersect = sourceSet.intersect(targetSet)
-            val (updated, unchanged) = intersect
-                .map { UnchangedOrUpdated(it, source.resolve(it), target.resolve(it)) }
-                .partitionByType<Updated, Unchanged, UnchangedOrUpdated>()
+            val intersect = sourcePaths.keys.intersect(targetPaths.keys)
+            val [updated, unchanged] = intersect.map { path ->
+                val sourcePath = sourcePaths.getValue(path)
+                val targetPath = targetPaths.getValue(path)
+                UnchangedOrUpdated(sourcePath, source.resolve(sourcePath), target.resolve(targetPath))
+            }.partitionByType<Updated, Unchanged, UnchangedOrUpdated>()
 
-            val created = targetSet.subtract(intersect).map { Created(it, target.resolve(it)) }
-            val deleted = sourceSet.subtract(intersect).map { Deleted(it, resolvedPath = source.resolve(it)) }
+            val created = targetPaths.keys.subtract(intersect).map { path ->
+                val targetPath = targetPaths.getValue(path)
+                Created(targetPath, resolvedPath = target.resolve(targetPath))
+            }
+            val deleted = sourcePaths.keys.subtract(intersect).map { path ->
+                val sourcePath = sourcePaths.getValue(path)
+                Deleted(sourcePath, resolvedPath = source.resolve(sourcePath))
+            }
 
             return DeltaCreator(
                 source = source,
@@ -132,10 +139,11 @@ internal class DeltaCreator @Suppress("LongParameterList") private constructor(
             return Pair(first, second)
         }
 
-        @OptIn(ExperimentalPathApi::class)
-        private fun Path.relativePaths(filter: (Path) -> Boolean): Set<Path> {
-            return walk().filter(filter).map { it.normalize().relativeTo(this) }.toSortedSet()
-        }
+        private fun Path.relativePaths(filter: (Path) -> Boolean): Map<String, Path> =
+            walk().filter(filter)
+                .map { it.normalize().relativeTo(this) }
+                .associateBy { it.invariantSeparatorsPathString }
+                .toSortedMap()
     }
 }
 
@@ -188,7 +196,7 @@ private class GDiffCreator(
 
     private fun prepareAddData() {
         if (targetBuffer.remaining() > chunkSize) return
-        target.fillBuffer(targetBuffer) { compact() }
+        val _ = target.fillBuffer(targetBuffer) { compact() }
         if (targetBuffer.hasRemaining()) return
         eof = true
     }
@@ -238,7 +246,7 @@ internal class LongestMatchFinder(
 
     private inline fun ensureTargetBufferReadable(reachedEof: () -> Unit): Boolean {
         if (targetBuffer.hasRemaining()) return true
-        target.fillBuffer(targetBuffer) { compact() }
+        val _ = target.fillBuffer(targetBuffer) { compact() }
         return targetBuffer.hasRemaining().also { if (!it) reachedEof() }
     }
 
@@ -304,7 +312,6 @@ private class GDiffWriter private constructor(private val output: DataOutputStre
                         output.writeInt(offset.toInt())
                         output.writeByte(length)
                     }
-
                 }
             }
 
