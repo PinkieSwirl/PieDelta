@@ -1,6 +1,5 @@
 package eu.pieland.delta
 
-import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
@@ -76,7 +75,7 @@ internal class DeltaPatcherErrorFlowTest {
         assertEquals(expectedMessage, exception.message)
     }
 
-    @ParameterizedTest
+    @ParameterizedTest(name = "{0}")
     @MethodSource("invalidMagicBytes")
     fun `invalid GDIFF magic bytes are rejected`(invalidByte: String, magicBytes: ByteArray) {
         val patcher = deltaPatcherWithGdiff(magicBytes, targetPath())
@@ -95,29 +94,49 @@ internal class DeltaPatcherErrorFlowTest {
         arguments("version", intArrayOf(0xd1, 0xff, 0xd1, 0xff, 0x00).map(Int::toByte).toByteArray()),
     )
 
-    @Test
-    fun `truncated GDIFF data raises EOFException`() {
-        val gdiff = intArrayOf(0xd1, 0xff, 0xd1, 0xff, 0x04, DATA_USHORT, 0x00, 0x02, 0x61)
-            .map(Int::toByte)
-            .toByteArray()
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("truncatedGdiffData")
+    fun `truncated GDIFF data raises EOFException`(command: String, gdiff: ByteArray) {
         val patcher = deltaPatcherWithGdiff(gdiff, targetPath())
 
-        val exception = assertFailsWith<EOFException> { patcher.patch() }
+        val exception = assertFailsWith<EOFException>("$command should fail") { patcher.patch() }
 
         assertEquals("Corrupted read-cmd (remaining/expected): 1/2", exception.message)
     }
 
-    @Test
-    fun `GDIFF copy beyond source raises EOFException`() {
-        val gdiff = intArrayOf(0xd1, 0xff, 0xd1, 0xff, 0x04, COPY_USHORT_UBYTE, 0x00, 0x02, 0x04)
-            .map(Int::toByte)
-            .toByteArray()
+    @Suppress("UnusedPrivateFunction") // False positive, is used by JUnit's @MethodSource
+    private fun truncatedGdiffData(): List<Arguments> = listOf(
+        arguments("inline data", gdiff(2, 0x61)),
+        arguments("DATA_USHORT", gdiff(DATA_USHORT, 0x00, 0x02, 0x61)),
+        arguments("DATA_INT", gdiff(DATA_INT, 0x00, 0x00, 0x00, 0x02, 0x61)),
+    )
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("gdiffCopiesBeyondSource")
+    fun `GDIFF copy beyond source raises EOFException`(command: String, gdiff: ByteArray) {
         val patcher = deltaPatcherWithGdiff(gdiff, targetPath())
 
-        val exception = assertFailsWith<EOFException> { patcher.patch() }
+        val exception = assertFailsWith<EOFException>("$command should fail") { patcher.patch() }
 
         assertEquals("Corrupted copy-cmd (offset/length): 2/4", exception.message)
     }
+
+    @Suppress("UnusedPrivateFunction") // False positive, is used by JUnit's @MethodSource
+    private fun gdiffCopiesBeyondSource(): List<Arguments> = listOf(
+        arguments("COPY_USHORT_UBYTE", gdiff(COPY_USHORT_UBYTE, 0x00, 0x02, 0x04)),
+        arguments("COPY_USHORT_USHORT", gdiff(COPY_USHORT_USHORT, 0x00, 0x02, 0x00, 0x04)),
+        arguments("COPY_USHORT_INT", gdiff(COPY_USHORT_INT, 0x00, 0x02, 0x00, 0x00, 0x00, 0x04)),
+        arguments("COPY_INT_UBYTE", gdiff(COPY_INT_UBYTE, 0x00, 0x00, 0x00, 0x02, 0x04)),
+        arguments("COPY_INT_USHORT", gdiff(COPY_INT_USHORT, 0x00, 0x00, 0x00, 0x02, 0x00, 0x04)),
+        arguments("COPY_INT_INT", gdiff(COPY_INT_INT, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x04)),
+        arguments(
+            "COPY_LONG_INT",
+            gdiff(COPY_LONG_INT, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x04),
+        ),
+    )
+
+    private fun gdiff(vararg command: Int): ByteArray =
+        intArrayOf(0xd1, 0xff, 0xd1, 0xff, 0x04, *command).map(Int::toByte).toByteArray()
 
     private fun deltaPatcherWithGdiff(gdiff: ByteArray, target: Path): DeltaPatcher {
         val oldHash = with(HashAlgorithm.SHA_1) { target.resolve("updated").computeHash() }
