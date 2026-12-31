@@ -1,5 +1,6 @@
 package eu.pieland.delta
 
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
@@ -8,8 +9,12 @@ import org.junit.jupiter.params.provider.Arguments.arguments
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.EOFException
 import java.nio.file.Path
+import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
+import java.util.zip.ZipOutputStream
 import kotlin.io.path.Path
 import kotlin.io.path.createDirectories
 import kotlin.io.path.writeText
@@ -69,6 +74,64 @@ internal class DeltaPatcherErrorFlowTest {
         val patcher = deltaPatcher(zipPatch = ZipInputStream(inputStream("/$path")), target = target)
         val exception = assertFails { patcher.patch() }
         assertEquals(expectedMessage, exception.message)
+    }
+
+    @ParameterizedTest
+    @MethodSource("invalidMagicBytes")
+    fun `invalid GDIFF magic bytes are rejected`(invalidByte: String, magicBytes: ByteArray) {
+        val patcher = deltaPatcherWithGdiff(magicBytes, targetPath())
+        val exception = assertFailsWith<IllegalArgumentException>("The $invalidByte byte should be validated") {
+            patcher.patch()
+        }
+        assertEquals("Unexpected magic bytes or version", exception.message)
+    }
+
+    @Suppress("UnusedPrivateFunction") // False positive, is used by JUnit's @MethodSource
+    private fun invalidMagicBytes(): List<Arguments> = listOf(
+        arguments("first", intArrayOf(0x00, 0xff, 0xd1, 0xff, 0x04).map(Int::toByte).toByteArray()),
+        arguments("second", intArrayOf(0xd1, 0x00, 0xd1, 0xff, 0x04).map(Int::toByte).toByteArray()),
+        arguments("third", intArrayOf(0xd1, 0xff, 0x00, 0xff, 0x04).map(Int::toByte).toByteArray()),
+        arguments("fourth", intArrayOf(0xd1, 0xff, 0xd1, 0x00, 0x04).map(Int::toByte).toByteArray()),
+        arguments("version", intArrayOf(0xd1, 0xff, 0xd1, 0xff, 0x00).map(Int::toByte).toByteArray()),
+    )
+
+    @Test
+    fun `truncated GDIFF data raises EOFException`() {
+        val gdiff = intArrayOf(0xd1, 0xff, 0xd1, 0xff, 0x04, DATA_USHORT, 0x00, 0x02, 0x61)
+            .map(Int::toByte)
+            .toByteArray()
+        val patcher = deltaPatcherWithGdiff(gdiff, targetPath())
+
+        val exception = assertFailsWith<EOFException> { patcher.patch() }
+
+        assertEquals("Corrupted read-cmd (remaining/expected): 1/2", exception.message)
+    }
+
+    @Test
+    fun `GDIFF copy beyond source raises EOFException`() {
+        val gdiff = intArrayOf(0xd1, 0xff, 0xd1, 0xff, 0x04, COPY_USHORT_UBYTE, 0x00, 0x02, 0x04)
+            .map(Int::toByte)
+            .toByteArray()
+        val patcher = deltaPatcherWithGdiff(gdiff, targetPath())
+
+        val exception = assertFailsWith<EOFException> { patcher.patch() }
+
+        assertEquals("Corrupted copy-cmd (offset/length): 2/4", exception.message)
+    }
+
+    private fun deltaPatcherWithGdiff(gdiff: ByteArray, target: Path): DeltaPatcher {
+        val oldHash = with(HashAlgorithm.SHA_1) { target.resolve("updated").computeHash() }
+        val zipBytes = ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zip ->
+                zip.putNextEntry(ZipEntry(".index"))
+                zip.write("""{"state":"UPDATED","path":"updated","oldHash":"$oldHash","newHash":""}""".toByteArray())
+                zip.closeEntry()
+                zip.putNextEntry(ZipEntry("updated.gdiff"))
+                zip.write(gdiff)
+                zip.closeEntry()
+            }
+        }.toByteArray()
+        return deltaPatcher(zipPatch = ZipInputStream(ByteArrayInputStream(zipBytes)), target = target)
     }
 
     @Suppress("UnusedPrivateFunction") // False positive, is used by JUnit's @MethodSource
