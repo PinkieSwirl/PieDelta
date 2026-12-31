@@ -1,5 +1,4 @@
 [![codecov](https://codecov.io/gh/PinkieSwirl/PieDelta/graph/badge.svg?token=NBJBBQGJD8)](https://codecov.io/gh/PinkieSwirl/PieDelta)
-![Code QL](https://github.com/PinkieSwirl/PieDelta/actions/workflows/codeql.yml/badge.svg)
 
 # PieDelta
 
