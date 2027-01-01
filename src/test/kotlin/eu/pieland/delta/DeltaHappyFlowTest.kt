@@ -12,10 +12,7 @@ import org.junit.jupiter.params.provider.MethodSource
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption
 import java.util.zip.ZipInputStream
-import kotlin.io.path.createDirectories
-import kotlin.io.path.inputStream
-import kotlin.io.path.writeBytes
-import kotlin.io.path.writeText
+import kotlin.io.path.*
 import kotlin.test.*
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
@@ -191,6 +188,47 @@ internal class DeltaHappyFlowTest {
 
         // assert
         comparePathToZips(expected, patch)
+    }
+
+    @Test
+    fun `path filter only patches matching files`() {
+        val source = tmpdir.resolve("filtered-source").apply {
+            createDirectories()
+            resolve("included").writeText("before")
+            resolve("ignored").writeText("source")
+        }
+        val target = tmpdir.resolve("filtered-target").apply {
+            createDirectories()
+            resolve("included").writeText("after")
+            resolve("ignored").writeText("target")
+            resolve("ignored-created").writeText("target only")
+        }
+
+        val _ = Delta.create(source, target, tmpdir.resolve("filtered-patch.zip")) {
+            it.fileName.toString() == "included"
+        }.inZip().use { Delta.patch(it, source) }
+
+        assertEquals("after", source.resolve("included").readText())
+        assertEquals("source", source.resolve("ignored").readText())
+        assertFalse(source.resolve("ignored-created").exists())
+    }
+
+    @Test
+    fun `patch with empty index leaves target unchanged`() {
+        val source = tmpdir.resolve("empty-index-source").apply {
+            createDirectories()
+            resolve("ignored").writeText("source")
+        }
+        val target = tmpdir.resolve("empty-index-target").apply {
+            createDirectories()
+            resolve("ignored").writeText("target")
+        }
+
+        val result = Delta.create(source, target, tmpdir.resolve("empty-index-patch.zip")) { false }
+            .inZip().use { Delta.patch(it, source) }
+
+        assertEquals(source, result)
+        assertEquals("source", source.resolve("ignored").readText())
     }
 
     private fun comparePathToZips(path1: Path, path2: Path) {

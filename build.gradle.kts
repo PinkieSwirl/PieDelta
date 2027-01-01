@@ -70,10 +70,12 @@ tasks.register<Test>("slowTest") {
 
 tasks.jacocoTestReport {
     dependsOn(tasks.test) // tests are required to run before generating the report
+    executionData(tasks.named<Test>("slowTest").get())
 
     reports {
         xml.required = true
         html.required = false
+        csv.required = false
     }
 }
 

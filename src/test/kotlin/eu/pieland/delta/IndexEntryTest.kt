@@ -3,6 +3,7 @@ package eu.pieland.delta
 import eu.pieland.delta.HashAlgorithm.CRC32
 import eu.pieland.delta.HashAlgorithm.SHA_1
 import kotlinx.serialization.json.Json
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.assertAll
 import org.junit.jupiter.params.ParameterizedTest
@@ -12,6 +13,7 @@ import org.junit.jupiter.params.provider.MethodSource
 import kotlin.io.path.invariantSeparatorsPathString
 import kotlin.io.path.toPath
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotSame
 
 private val pathA = IndexEntryTest::class.java.getResource("/diff.zip")!!.toURI().toPath()
@@ -111,6 +113,15 @@ private val PATH_B_HASHES = mapOf(Pair(SHA_1, SHA_1_PATH_B), Pair(CRC32, CRC32_P
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 internal class IndexEntryTest {
 
+    @Test
+    fun `different hash algorithms make index entries unequal`() {
+        val sha1 = IndexEntry.Unchanged("test", SHA_1, "hash")
+        val crc32 = IndexEntry.Unchanged("test", CRC32, "hash")
+
+        assertNotEquals(sha1, crc32)
+        assertNotEquals(crc32, sha1)
+    }
+
     fun equalIndexEntries(): List<Arguments> {
         return PATH_A_HASH_PAIRS.flatMap { (val alg = first, val hashA = second) ->
             val hashB = PATH_B_HASHES.getValue(alg)
@@ -172,4 +183,17 @@ internal class IndexEntryTest {
             { assertEquals(entry2, Json.decodeFromString(Json.encodeToString(deserializedEntry))) },
         )
     }
+
+    @ParameterizedTest
+    @MethodSource("minimalIndexEntries")
+    fun `missing optional JSON fields use defaults`(json: String, expected: IndexEntry) {
+        assertEquals(expected, Json.decodeFromString<IndexEntry>(json))
+    }
+
+    private fun minimalIndexEntries(): List<Arguments> = listOf(
+        arguments("""{"state":"UNCHANGED","path":"test"}""", IndexEntry.Unchanged("test", SHA_1, "")),
+        arguments("""{"state":"CREATED","path":"test"}""", IndexEntry.Created("test", SHA_1, "")),
+        arguments("""{"state":"UPDATED","path":"test"}""", IndexEntry.Updated("test", SHA_1, "", "")),
+        arguments("""{"state":"DELETED","path":"test"}""", IndexEntry.Deleted("test", SHA_1, "")),
+    )
 }

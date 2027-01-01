@@ -32,13 +32,13 @@ internal sealed class IndexEntry(
         DELETED,
     }
 
-    class Created(path: String, hashAlgorithm: HashAlgorithm, newHash: String) :
+    internal class Created(path: String, hashAlgorithm: HashAlgorithm, newHash: String) :
         IndexEntry(CREATED, path, hashAlgorithm, "", newHash)
 
-    class Deleted(path: String, hashAlgorithm: HashAlgorithm, oldHash: String) :
+    internal class Deleted(path: String, hashAlgorithm: HashAlgorithm, oldHash: String) :
         IndexEntry(DELETED, path, hashAlgorithm, oldHash, "")
 
-    sealed class UnchangedOrUpdated(
+    internal sealed class UnchangedOrUpdated(
         path: String,
         hashAlgorithm: HashAlgorithm,
         oldHash: String,
@@ -46,26 +46,28 @@ internal sealed class IndexEntry(
         state: State,
     ) : IndexEntry(state, path, hashAlgorithm, oldHash, newHash)
 
-    class Updated(path: String, hashAlgorithm: HashAlgorithm, oldHash: String, newHash: String) :
+    internal class Updated(path: String, hashAlgorithm: HashAlgorithm, oldHash: String, newHash: String) :
         UnchangedOrUpdated(path, hashAlgorithm, oldHash, newHash, UPDATED)
 
-    class Unchanged(path: String, hashAlgorithm: HashAlgorithm, hash: String) :
+    internal class Unchanged(path: String, hashAlgorithm: HashAlgorithm, hash: String) :
         UnchangedOrUpdated(path, hashAlgorithm, hash, hash, UNCHANGED)
 
-    companion object {
-        fun Created(path: Path, resolvedPath: Path, hashAlgorithm: HashAlgorithm = HashAlgorithm.SHA_1) =
-            Created(path.invariantSeparatorsPathString, resolvedPath, hashAlgorithm)
+    internal companion object {
+        internal fun Created(path: Path, resolvedPath: Path, hashAlgorithm: HashAlgorithm = HashAlgorithm.SHA_1) =
+            Created(
+                path.invariantSeparatorsPathString,
+                hashAlgorithm,
+                with(hashAlgorithm) { resolvedPath.computeHash() },
+            )
 
-        private fun Created(path: String, resolvedPath: Path, hashAlgorithm: HashAlgorithm = HashAlgorithm.SHA_1) =
-            Created(path, hashAlgorithm, with(hashAlgorithm) { resolvedPath.computeHash() })
+        internal fun Deleted(path: Path, resolvedPath: Path, hashAlgorithm: HashAlgorithm = HashAlgorithm.SHA_1) =
+            Deleted(
+                path.invariantSeparatorsPathString,
+                hashAlgorithm,
+                with(hashAlgorithm) { resolvedPath.computeHash() },
+            )
 
-        fun Deleted(path: Path, resolvedPath: Path, hashAlgorithm: HashAlgorithm = HashAlgorithm.SHA_1) =
-            Deleted(path.invariantSeparatorsPathString, resolvedPath, hashAlgorithm)
-
-        private fun Deleted(path: String, resolvedPath: Path, hashAlgorithm: HashAlgorithm = HashAlgorithm.SHA_1) =
-            Deleted(path, hashAlgorithm, with(hashAlgorithm) { resolvedPath.computeHash() })
-
-        fun UnchangedOrUpdated(
+        internal fun UnchangedOrUpdated(
             path: Path,
             resolvedOldPath: Path,
             resolvedNewPath: Path,
