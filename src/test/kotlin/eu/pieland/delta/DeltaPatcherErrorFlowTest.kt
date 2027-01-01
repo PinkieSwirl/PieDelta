@@ -1,5 +1,6 @@
 package eu.pieland.delta
 
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestInstance
 import org.junit.jupiter.api.io.TempDir
 import org.junit.jupiter.params.ParameterizedTest
@@ -7,6 +8,7 @@ import org.junit.jupiter.params.provider.Arguments
 import org.junit.jupiter.params.provider.Arguments.arguments
 import org.junit.jupiter.params.provider.CsvSource
 import org.junit.jupiter.params.provider.MethodSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.EOFException
@@ -14,12 +16,8 @@ import java.nio.file.Path
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
-import kotlin.io.path.Path
-import kotlin.io.path.createDirectories
-import kotlin.io.path.writeText
-import kotlin.test.assertEquals
-import kotlin.test.assertFails
-import kotlin.test.assertFailsWith
+import kotlin.io.path.*
+import kotlin.test.*
 
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 internal class DeltaPatcherErrorFlowTest {
@@ -121,6 +119,143 @@ internal class DeltaPatcherErrorFlowTest {
         assertEquals("Corrupted copy-cmd (offset/length): 2/4", exception.message)
     }
 
+    @Test
+    fun `failed created payload leaves deleted files deleted`() {
+        val target = tmpdir.resolve("created-atomicity-target").createDirectories()
+        val oldFile = target.resolve("deleted").apply { writeText("bar") }
+        val oldHash = with(HashAlgorithm.SHA_1) { oldFile.computeHash() }
+        val patchBytes = createPatch(
+            listOf(
+                """{"state":"DELETED","path":"deleted","oldHash":"$oldHash"}""",
+                """{"state":"CREATED","path":"created","newHash":"invalid-hash"}""",
+            ),
+            listOf("created" to "payload".toByteArray()),
+        )
+
+        assertFails {
+            deltaPatcher(ZipInputStream(ByteArrayInputStream(patchBytes)), target).patch()
+        }
+
+        // TODO Currently, the impl is not "atomic" and this test documents this
+        assertFalse(oldFile.exists())
+        //  assertEquals("bar", oldFile.readText())
+    }
+
+    @Test
+    fun `invalid update payload leaves deleted files deleted`() {
+        val target = tmpdir.resolve("updated-atomicity-target").createDirectories()
+        val deletedFile = target.resolve("deleted").apply { writeText("bar") }
+        val updatedFile = target.resolve("updated").apply { writeText("baz") }
+        val deletedHash = with(HashAlgorithm.SHA_1) { deletedFile.computeHash() }
+        val updatedHash = with(HashAlgorithm.SHA_1) { updatedFile.computeHash() }
+        val patchBytes = createPatch(
+            listOf(
+                """{"state":"DELETED","path":"deleted","oldHash":"$deletedHash"}""",
+                """{"state":"UPDATED","path":"updated","oldHash":"$updatedHash","newHash":"invalid-hash"}""",
+            ),
+            listOf("updated.gdiff" to gdiff(DATA_USHORT, 0x00, 0x02, 0x61, 0x62, EOF.toInt())),
+        )
+
+        val exception = assertFailsWith<IllegalStateException> {
+            deltaPatcher(ZipInputStream(ByteArrayInputStream(patchBytes)), target).patch()
+        }
+        assertTrue(exception.message!!.startsWith("UPDATED file check failed for new file: "))
+
+        // TODO Currently, the impl is not "atomic" and this test documents this
+        assertFalse(deletedFile.exists())
+        //  assertEquals("bar", deletedFile.readText())
+        //  assertEquals("baz", updatedFile.readText())
+    }
+
+    @Test
+    fun `long copy command patches updated file`() {
+        val target = targetPath()
+        val updatedFile = target.resolve("updated")
+        val hash = with(HashAlgorithm.SHA_1) { updatedFile.computeHash() }
+        val patchBytes = createPatch(
+            listOf("""{"state":"UPDATED","path":"updated","oldHash":"$hash","newHash":"$hash"}"""),
+            listOf(
+                "updated.gdiff" to gdiff(
+                    COPY_LONG_INT,
+                    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+                    0x00, 0x00, 0x00, 0x03,
+                    EOF.toInt(),
+                ),
+            ),
+        )
+
+        val _ = deltaPatcher(ZipInputStream(ByteArrayInputStream(patchBytes)), target).patch()
+
+        assertEquals("baz", updatedFile.readText())
+    }
+
+    @Test
+    fun `missing updated payload is rejected`() {
+        val target = targetPath()
+        val hash = with(HashAlgorithm.SHA_1) { target.resolve("updated").computeHash() }
+        val patchBytes = createPatch(
+            listOf("""{"state":"UPDATED","path":"updated","oldHash":"$hash","newHash":"$hash"}"""),
+            emptyList(),
+        )
+
+        val exception = assertFailsWith<IllegalStateException> {
+            deltaPatcher(ZipInputStream(ByteArrayInputStream(patchBytes)), target).patch()
+        }
+
+        assertEquals("Required value was null.", exception.message)
+    }
+
+    @Test
+    fun `missing created payload is rejected`() {
+        val target = tmpdir.resolve("missing-created-target").createDirectories()
+        val patchBytes = createPatch(
+            listOf("""{"state":"CREATED","path":"created","newHash":""}"""),
+            emptyList(),
+        )
+
+        val exception = assertFailsWith<IllegalStateException> {
+            deltaPatcher(ZipInputStream(ByteArrayInputStream(patchBytes)), target).patch()
+        }
+
+        assertEquals("Required value was null.", exception.message)
+    }
+
+    @Test
+    fun `empty created payload creates empty file`() {
+        val target = tmpdir.resolve("empty-created-target").createDirectories()
+        val hashSource = target.resolve("hash-source").apply { writeText("") }
+        val hash = with(HashAlgorithm.SHA_1) { hashSource.computeHash() }
+        val patchBytes = createPatch(
+            listOf("""{"state":"CREATED","path":"created","newHash":"$hash"}"""),
+            listOf("created" to byteArrayOf()),
+        )
+
+        val _ = deltaPatcher(ZipInputStream(ByteArrayInputStream(patchBytes)), target).patch()
+
+        assertEquals("", target.resolve("created").readText())
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = [false, true])
+    fun `deleting nested file only prunes empty parents`(keepSibling: Boolean) {
+        val target = tmpdir.resolve("nested-target-$keepSibling").createDirectories()
+        val nested = target.resolve("nested").createDirectories()
+        val deletedFile = nested.resolve("deleted").apply { writeText("bar") }
+        val sibling = nested.resolve("sibling")
+        if (keepSibling) sibling.writeText("keep")
+        val oldHash = with(HashAlgorithm.SHA_1) { deletedFile.computeHash() }
+        val patchBytes = createPatch(
+            listOf("""{"state":"DELETED","path":"nested/deleted","oldHash":"$oldHash"}"""),
+            emptyList(),
+        )
+
+        val _ = deltaPatcher(ZipInputStream(ByteArrayInputStream(patchBytes)), target).patch()
+
+        assertFalse(deletedFile.exists())
+        assertEquals(keepSibling, nested.exists())
+        if (keepSibling) assertEquals("keep", sibling.readText())
+    }
+
     @Suppress("UnusedPrivateFunction") // False positive, is used by JUnit's @MethodSource
     private fun gdiffCopiesBeyondSource(): List<Arguments> = listOf(
         arguments("COPY_USHORT_UBYTE", gdiff(COPY_USHORT_UBYTE, 0x00, 0x02, 0x04)),
@@ -153,8 +288,26 @@ internal class DeltaPatcherErrorFlowTest {
         return deltaPatcher(zipPatch = ZipInputStream(ByteArrayInputStream(zipBytes)), target = target)
     }
 
+    private fun createPatch(indexEntries: List<String>, payloads: List<Pair<String, ByteArray>>): ByteArray =
+        ByteArrayOutputStream().apply {
+            ZipOutputStream(this).use { zip ->
+                zip.putNextEntry(ZipEntry(".index"))
+                zip.write(indexEntries.joinToString("\n").toByteArray())
+                zip.closeEntry()
+                payloads.forEach { [name, bytes] ->
+                    zip.putNextEntry(ZipEntry(name))
+                    zip.write(bytes)
+                    zip.closeEntry()
+                }
+            }
+        }.toByteArray()
+
     @Suppress("UnusedPrivateFunction") // False positive, is used by JUnit's @MethodSource
     private fun invalidFiles() = listOf(
+        arguments(
+            { targetPath(createdName = "added", createdContent = "already exists") },
+            "CREATED file already exists: added",
+        ),
         arguments({ targetPath(deletedName = null) }, "DELETED file doesn't exist: deleted"),
         arguments({ targetPath(deletedName = "wrong") }, "DELETED file doesn't exist: deleted"),
         arguments({ targetPath(deletedContent = null) }, "DELETED file doesn't exist: deleted"),
@@ -171,6 +324,8 @@ internal class DeltaPatcherErrorFlowTest {
 
     @Suppress("LongParameterList")
     private fun targetPath(
+        createdName: String? = null,
+        createdContent: String? = null,
         deletedName: String? = "deleted",
         deletedContent: String? = "bar",
         unchangedName: String? = "unchanged",
@@ -179,6 +334,7 @@ internal class DeltaPatcherErrorFlowTest {
         updatedContent: String? = "baz",
     ): Path = tmpdir.resolve("target").apply {
         createDirectories()
+        createFile(createdName, createdContent)
         createFile(deletedName, deletedContent)
         createFile(unchangedName, unchangedContent)
         createFile(updatedName, updatedContent)

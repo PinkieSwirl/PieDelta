@@ -4,6 +4,8 @@ import java.nio.ByteBuffer
 import java.nio.channels.SeekableByteChannel
 
 private const val MAX_TABLE_SIZE = 1 shl 29
+private const val MIN_LOAD_FACTOR = 0.5f
+private const val EMPTY_VALUE = -1L
 
 internal class DeltaCreatorHashes(initialSize: Int = 256, private val loadFactor: Float = 0.8f) {
     private var size: Int = 0
@@ -15,36 +17,35 @@ internal class DeltaCreatorHashes(initialSize: Int = 256, private val loadFactor
     private var mask = initialSize - 1
 
     init {
-        require(loadFactor > 0f && loadFactor < 1f) { "'loadFactor' must be > 0 and < 1: $loadFactor" }
-        require(initialSize in 1..MAX_TABLE_SIZE && ((initialSize and (initialSize - 1)) == 0)) {
-            "'initialCapacity' must be a power of 2 > 0 and <= $MAX_TABLE_SIZE: $initialSize"
+        require(loadFactor in MIN_LOAD_FACTOR..<1f) { "'loadFactor' must be >= 0.5 and < 1: $loadFactor" }
+        require(initialSize in 2..MAX_TABLE_SIZE && ((initialSize and (initialSize - 1)) == 0)) {
+            "'initialCapacity' must be a power of 2 > 1 and <= $MAX_TABLE_SIZE: $initialSize"
         }
         keyTable = IntArray(initialSize)
-        valueTable = LongArray(initialSize)
+        valueTable = LongArray(initialSize) { EMPTY_VALUE }
     }
 
-    fun indexOf(hash: DeltaCreatorChecksum): Long {
-        val keyIndex = locateKey(hash.checksum)
-        return if (keyIndex >= 0) valueTable[keyIndex] else -1L
-    }
-
-    internal fun putIfAbsent(key: Int, index: Long) {
-        val keyIndex = locateKey(key)
-        if (keyIndex >= 0) return
-        val newKeyIndex = -(keyIndex + 1)
-        keyTable[newKeyIndex] = key
-        valueTable[newKeyIndex] = index
-        if (++size == threshold) resize(keyTable.size shl 1)
-    }
-
-    private fun locateKey(key: Int): Int {
-        var keyIndex = key and mask
-        while (true) {
-            val other = keyTable[keyIndex]
-            if (other == 0) return -(keyIndex + 1)
-            if (other == key) return keyIndex
+    operator fun get(hash: DeltaCreatorChecksum): Long {
+        var keyIndex = hash.checksum and mask
+        while (valueTable[keyIndex] != EMPTY_VALUE) {
+            if (keyTable[keyIndex] == hash.checksum) return valueTable[keyIndex]
             keyIndex = keyIndex + 1 and mask
         }
+        return EMPTY_VALUE
+    }
+
+    /**
+     * Note: This only works for index >= 0, which is given by the implementation and thus does not get validated here!
+     */
+    internal fun putIfAbsent(key: Int, value: Long) {
+        var keyIndex = key and mask
+        while (valueTable[keyIndex] != EMPTY_VALUE) {
+            if (keyTable[keyIndex] == key) return
+            keyIndex = keyIndex + 1 and mask
+        }
+        keyTable[keyIndex] = key
+        valueTable[keyIndex] = value
+        if (++size == threshold) resize(keyTable.size shl 1)
     }
 
     private fun resize(newSize: Int) {
@@ -55,16 +56,17 @@ internal class DeltaCreatorHashes(initialSize: Int = 256, private val loadFactor
         val oldValueTable = valueTable
 
         keyTable = IntArray(newSize)
-        valueTable = LongArray(newSize)
+        valueTable = LongArray(newSize) { EMPTY_VALUE }
 
-        oldKeyTable.forEachIndexed { i, key -> if (key != 0) putResize(key, oldValueTable[i]) }
+        oldKeyTable.forEachIndexed { i, key ->
+            val value = oldValueTable[i]
+            if (value != EMPTY_VALUE) putResize(key, value)
+        }
     }
 
     private fun putResize(key: Int, value: Long) {
         var keyIndex = key and mask
-        while (keyTable[keyIndex] != 0) {
-            keyIndex = keyIndex + 1 and mask
-        }
+        while (valueTable[keyIndex] != EMPTY_VALUE) keyIndex = keyIndex + 1 and mask
         keyTable[keyIndex] = key
         valueTable[keyIndex] = value
     }
@@ -138,7 +140,7 @@ private const val SHIFT = 16
 private const val OFFSET = 128
 
 @JvmInline
-internal value class DeltaCreatorChecksum(internal val checksum: Int = 0) {
+internal inline value class DeltaCreatorChecksum(internal val checksum: Int = 0) {
 
     internal fun increment(old: Byte, new: Byte, chunkSize: Int): DeltaCreatorChecksum {
         val oldSubstituted = old.substitute()

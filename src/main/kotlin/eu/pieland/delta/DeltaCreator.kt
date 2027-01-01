@@ -218,7 +218,7 @@ private class GDiffCreator(
             targetHash = targetBuffer.computeHash(chunkSize)
             needsHashUpdate = false
         }
-        return sourceHashes.indexOf(targetHash)
+        return sourceHashes[targetHash]
     }
 }
 

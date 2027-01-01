@@ -39,3 +39,22 @@ Delta.patch(
     target = Path.of("original-folder"),
 )
 ```
+
+## Test Coverage
+
+Generate a coverage report for the regular tests with the Gradle wrapper:
+
+```shell
+./gradlew jacocoTestReport
+```
+
+The report is written to `build/reports/jacoco/test/`.
+
+To include coverage from tests tagged `slow`, run `slowTest` separately before generating the report:
+
+```shell
+./gradlew slowTest
+./gradlew jacocoTestReport
+```
+
+The report task does not run `slowTest`; it includes its coverage data when that data file exists.
