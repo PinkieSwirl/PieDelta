@@ -16,16 +16,16 @@ internal enum class FileContent(val value: ByteArray) {
     DIFF_AND_SAME("diffsame".toByteArray()),
 }
 
-private val rawKeyGenerator = run {
+private val filePathArbitrary = run {
     val nameArbitrary = String.any().alpha().numeric()
-    val pathArbitrary = nameArbitrary.ofLength(1..2).list().ofSize(0..1).map { it.joinToString("/") }
+    val directoryPathArbitrary = nameArbitrary.ofLength(1..2).list().ofSize(0..1).map { it.joinToString("/") }
     val extensionArbitrary = nameArbitrary.ofLength(1)
-    combine(pathArbitrary, extensionArbitrary) { path, ext -> "$path.$ext" }
+    combine(directoryPathArbitrary, extensionArbitrary) { path, ext -> "$path.$ext" }
 }
 
-private val valueGenerator: Arbitrary<FileContent> = FileContent.entries.anyValue()
+private val fileContentArbitrary: Arbitrary<FileContent> = FileContent.entries.anyValue()
 
-private val baseMapArbitrary = Arbitraries.maps(rawKeyGenerator, valueGenerator)
+private val baseMapArbitrary = Arbitraries.maps(filePathArbitrary, fileContentArbitrary)
     .ofSize(0..50)
     .withSizeDistribution(RandomDistribution.biased())
 
@@ -36,10 +36,10 @@ internal inline fun <reified E : Enum<E>> Arbitrary<E>.uniformEdgeCases(): Arbit
     return edgeCases { ec -> ec.add(*enumConstants.copyOfRange(1, enumConstants.size)) }
 }
 
-internal fun Map<String, FileContent>.createOnFileSystem2(root: Path, rootPathString: String): Path =
+internal fun Map<String, FileContent>.createOnFs(root: Path, rootPathString: String): Path =
     root.resolve(rootPathString).apply {
         createDirectories()
-        this@createOnFileSystem2.forEach { [name, content] ->
+        this@createOnFs.forEach { [name, content] ->
             resolve(name).apply {
                 createParentDirectories()
                 writeBytes(content.value)
@@ -54,8 +54,8 @@ internal object DeltaPathsPropertyTest {
         val x = mutableSetOf<String>()
         val nameArbitrary = fsArbitrary.flatMap { fs ->
             when (fs) {
-                UNIX -> rawKeyGenerator
-                OSX, WIN -> rawKeyGenerator.filter { x.add(it) }
+                UNIX -> filePathArbitrary
+                OSX, WIN -> filePathArbitrary.filter { x.add(it) }
             }
         }
 
@@ -65,10 +65,10 @@ internal object DeltaPathsPropertyTest {
     }
 
     @Provide
-    fun fileContent(): Arbitrary<FileContent> = valueGenerator
+    fun fileContent(): Arbitrary<FileContent> = fileContentArbitrary
 
     @Provide
-    fun fileSystemAndTwoMaps(): Arbitrary<Triple<FS, Map<String, FileContent>, Map<String, FileContent>>> {
+    fun fsAndTwoMaps(): Arbitrary<Triple<FS, Map<String, FileContent>, Map<String, FileContent>>> {
         val mapArbitrary = fsArbitrary.flatMap { fs ->
             when (fs) {
                 UNIX -> baseMapArbitrary
@@ -82,7 +82,7 @@ internal object DeltaPathsPropertyTest {
     }
 
     @Provide
-    fun fileSystemAndOneMaps(): Arbitrary<Pair<FS, Map<String, FileContent>>> {
+    fun fsAndOneMap(): Arbitrary<Pair<FS, Map<String, FileContent>>> {
         val mapArbitrary = fsArbitrary.flatMap { fs ->
             when (fs) {
                 UNIX -> baseMapArbitrary
@@ -99,13 +99,14 @@ internal object DeltaPathsPropertyTest {
     @Property(tries = 1_000, shrinking = FULL)
     fun test(
         @ForAll("chunkSizes") chunkSize: Int,
-        @ForAll("fileSystemAndTwoMaps") map: Triple<FS, Map<String, FileContent>, Map<String, FileContent>>,
+        @ForAll("fsAndTwoMaps") fsAndMaps: Triple<FS, Map<String, FileContent>, Map<String, FileContent>>,
     ) {
-        Statistics.collect(map.first)
-        val root = map.first.createFileSystem().rootDirectories.first()
+        (val fs = first, val sourceMap = second, val targetMap = third) = fsAndMaps
+        Statistics.collect(fs)
+        val root = fs.createFileSystem().rootDirectories.first()
         // setup
-        val source = map.second.createOnFileSystem2(root, "source")
-        val target = map.third.createOnFileSystem2(root, "target")
+        val source = sourceMap.createOnFs(root, "source")
+        val target = targetMap.createOnFs(root, "target")
         val expected = target.toComparableMap()
 
         // act
@@ -118,13 +119,14 @@ internal object DeltaPathsPropertyTest {
     @Property(tries = 1_000, shrinking = FULL)
     fun `test with source == target`(
         @ForAll("chunkSizes") chunkSize: Int,
-        @ForAll("fileSystemAndOneMaps") map: Pair<FS, Map<String, FileContent>>,
+        @ForAll("fsAndOneMap") fsAndMap: Pair<FS, Map<String, FileContent>>,
     ) {
-        Statistics.collect(map.first)
-        val root = map.first.createFileSystem().rootDirectories.first()
+        (val fs = first, val fileMap = second) = fsAndMap
+        Statistics.collect(fs)
+        val root = fs.createFileSystem().rootDirectories.first()
         // setup
-        val source = map.second.createOnFileSystem2(root, "source")
-        val target = map.second.createOnFileSystem2(root, "target")
+        val source = fileMap.createOnFs(root, "source")
+        val target = fileMap.createOnFs(root, "target")
         val expected = target.toComparableMap()
         assertEquals(expected, source.toComparableMap())
 
@@ -138,14 +140,15 @@ internal object DeltaPathsPropertyTest {
     @Property(tries = 10_000, shrinking = FULL)
     fun `test simple`(
         @ForAll("chunkSizes") chunkSize: Int,
-        @ForAll("fs") paths: Triple<FS, String, String>,
+        @ForAll("fs") fsAndPaths: Triple<FS, String, String>,
         @ForAll("fileContent") fileContent1: FileContent,
         @ForAll("fileContent") fileContent2: FileContent,
     ) {
-        val root = paths.first.createFileSystem().rootDirectories.first()
+        (val fs = first, val sourcePath = second, val targetPath = third) = fsAndPaths
+        val root = fs.createFileSystem().rootDirectories.first()
         // setup
-        val source = mapOf(paths.second to fileContent1).createOnFileSystem2(root, "source")
-        val target = mapOf(paths.third to fileContent2).createOnFileSystem2(root, "target")
+        val source = mapOf(sourcePath to fileContent1).createOnFs(root, "source")
+        val target = mapOf(targetPath to fileContent2).createOnFs(root, "target")
         val expected = target.toComparableMap()
 
         // act
