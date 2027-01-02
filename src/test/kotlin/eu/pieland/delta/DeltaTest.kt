@@ -32,11 +32,11 @@ internal fun Path.toComparableMap(): TreeMap<String, String> =
 @Suppress("NOTHING_TO_INLINE")
 internal inline fun Path.inZip(): ZipInputStream = ZipInputStream(inputStream().buffered())
 
-internal fun Map<Path, ByteArray>.createOnFileSystem(tempDir: Path, rootPathString: String): Path =
-    tempDir.resolve(rootPathString).apply {
+internal fun Map<String, ByteArray>.createOnFs(root: Path, rootPathString: String): Path =
+    root.resolve(rootPathString).apply {
         createDirectories()
-        this@createOnFileSystem.forEach { [name, content] ->
-            resolve(tempDir.fileSystem.getPath(name.invariantSeparatorsPathString)).apply {
+        this@createOnFs.forEach { [name, content] ->
+            resolve(name).apply {
                 createParentDirectories()
                 writeBytes(content)
             }
